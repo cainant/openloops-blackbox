@@ -1,0 +1,75 @@
+{
+  "name": "openloops-blackbox",
+  "version": "0.1.0",
+  "description": "Flight recorder, self-contained HTML/Markdown replay, and prompt/run diff toolkit for openloops",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "Cainan Travizanutto",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cainant/openloops-blackbox.git"
+  },
+  "homepage": "https://github.com/cainant/openloops-blackbox#readme",
+  "bugs": {
+    "url": "https://github.com/cainant/openloops-blackbox/issues"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "openloops-blackbox": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "openloops",
+    "ai-agents",
+    "observability",
+    "flight-recorder",
+    "replay",
+    "prompt-diff",
+    "llm",
+    "tracing"
+  ],
+  "dependencies": {},
+  "peerDependencies": {
+    "nanosaas": "^0.15.0",
+    "openloops": "^0.27.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "nanosaas": "^0.15.0",
+    "openloops": "^0.27.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.4"
+  },
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check:pack": "npm pack --dry-run",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  }
+}

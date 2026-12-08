@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24]
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+      - name: Verify CLI LF shebang
+        run: |
+          node -e "
+          const fs = require('fs');
+          const content = fs.readFileSync('dist/cli.js', 'utf8');
+          if (!content.startsWith('#!/usr/bin/env node\n')) {
+            throw new Error('dist/cli.js must start with LF shebang');
+          }
+          if (content.slice(0, 100).includes('\r')) {
+            throw new Error('dist/cli.js header contains CR character');
+          }
+          "
+
+      - name: Dry-run npm pack
+        run: npm pack --dry-run
+
+      - name: Packed tarball consumer smoke test
+        run: |
+          TARBALL=$(npm pack --silent)
+          SMOKE_DIR=$(mktemp -d)
+          cp examples/sample-run.json examples/sample-run-v2.json "$SMOKE_DIR/"
+          (
+            cd "$SMOKE_DIR"
+            npm init -y >/dev/null
+            npm install --no-audit --no-fund "$GITHUB_WORKSPACE/$TARBALL" openloops@^0.27.0 nanosaas@^0.15.0
+            node --input-type=module -e "
+              import { readFileSync } from 'node:fs';
+              import { parseBundle, inspectRun, renderHtmlReport, diffRuns } from 'openloops-blackbox';
+              const v1 = parseBundle(readFileSync('sample-run.json', 'utf8'));
+              const v2 = parseBundle(readFileSync('sample-run-v2.json', 'utf8'));
+              const report = renderHtmlReport(inspectRun(v1));
+              const diff = diffRuns(v1, v2);
+              if (!report.includes('<!DOCTYPE html>') || !diff.promptChanged) {
+                throw new Error('ESM smoke test failed');
+              }
+            "
+            node -e "
+              const { readFileSync } = require('node:fs');
+              const { parseBundle, inspectRun, renderMarkdownReport } = require('openloops-blackbox');
+              const md = renderMarkdownReport(inspectRun(parseBundle(readFileSync('sample-run.json', 'utf8'))));
+              if (!md.includes('Final Status')) {
+                throw new Error('CJS smoke test failed');
+              }
+            "
+            ./node_modules/.bin/openloops-blackbox --version
+            ./node_modules/.bin/openloops-blackbox report sample-run.json -o out.html
+            ./node_modules/.bin/openloops-blackbox lock sample-run.json --lockfile openloops.lock.json
+            ./node_modules/.bin/openloops-blackbox lock sample-run.json --lockfile openloops.lock.json --check
+            if ./node_modules/.bin/openloops-blackbox diff sample-run.json sample-run-v2.json --fail-on-prompt-change; then
+              echo "Expected exit code 1 for prompt drift"
+              exit 1
+            else
+              CODE=$?
+              if [ "$CODE" -ne 1 ]; then
+                echo "Expected exit code 1 for prompt drift, got $CODE"
+                exit 1
+              fi
+            fi
+          )
+          rm -rf "$SMOKE_DIR" "$TARBALL"
